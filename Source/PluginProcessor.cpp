@@ -47,28 +47,53 @@ SnapChorusProcessor::SnapChorusProcessor()
     bypass = apvts.getRawParameterValue ("bypass");
 }
 
+// Mono in / mono out, stereo in / stereo out, and mono in / stereo out (the two copies snap in opposite halves,
+// which spreads a mono source across the stereo field). Stereo in / mono out is not offered.
 bool SnapChorusProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    return layouts.getMainInputChannelSet() == juce::AudioChannelSet::stereo()
-        && layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+    const auto in = layouts.getMainInputChannelSet(), out = layouts.getMainOutputChannelSet();
+    const auto mono = juce::AudioChannelSet::mono(), stereo = juce::AudioChannelSet::stereo();
+    if (in == mono)   return out == mono || out == stereo;
+    if (in == stereo) return out == stereo;
+    return false;
 }
 
-void SnapChorusProcessor::prepareToPlay (double sampleRate, int)
+void SnapChorusProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    scratch.assign ((size_t) juce::jmax (samplesPerBlock, 512), 0.f);
     engine.prepare (sampleRate);
 }
 
 void SnapChorusProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
-    if (buffer.getNumChannels() < 2) return;
+    const int numIn = getMainBusNumInputChannels(), numOut = getMainBusNumOutputChannels();
+    if (numIn < 1 || buffer.getNumChannels() < 1) return;
 
     sc::Params p;
     p.speedHz = speed->load();
     p.pitch   = pitch->load();
     p.depth   = depth->load();
     p.bypass  = bypass->load() > 0.5f;
-    engine.process (buffer.getWritePointer (0), buffer.getWritePointer (1), buffer.getNumSamples(), p);
+
+    if (numOut >= 2 && buffer.getNumChannels() >= 2)
+    {
+        if (numIn == 1)   // mono source feeding a stereo track: both sides start from the same signal
+            buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
+        engine.process (buffer.getWritePointer (0), buffer.getWritePointer (1), buffer.getNumSamples(), p);
+        return;
+    }
+
+    // Mono in and out: the engine always runs two sides, so the second one works on a scratch copy and is dropped.
+    // Only the left copy (slow first, then fast) is heard. Done in chunks so nothing is allocated here.
+    float* mono = buffer.getWritePointer (0);
+    const int total = buffer.getNumSamples(), chunk = (int) scratch.size();
+    for (int start = 0; start < total; start += chunk)
+    {
+        const int n = juce::jmin (chunk, total - start);
+        std::copy (mono + start, mono + start + n, scratch.data());
+        engine.process (mono + start, scratch.data(), n, p);
+    }
 }
 
 juce::AudioProcessorEditor* SnapChorusProcessor::createEditor() { return new SnapChorusEditor (*this); }

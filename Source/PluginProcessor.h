@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Dsp.h"
+#include <vector>
 
 class SnapChorusProcessor : public juce::AudioProcessor
 {
@@ -35,6 +36,8 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
 private:
+    std::vector<float> scratch;   // stands in for the right channel when the track is mono
+
     std::atomic<float>* speed  = nullptr;
     std::atomic<float>* pitch  = nullptr;
     std::atomic<float>* depth  = nullptr;

@@ -24,7 +24,9 @@ moves in straight ramps with sharp corners rather than a smooth sine curve.
 * Left and right run **half a cycle apart**: when the left copy is slow the right one is fast, which gives the width.
 * Delay never goes below 1.5 ms. How far it travels depends on PITCH and SPEED: at the default 4 % it is about 80 ms at 0.25 Hz;
   at 30 % it is about 600 ms at 0.25 Hz (the copy then sounds like a slapback echo that bends), and about 12 ms at 12 Hz.
-* Stereo in, stereo out only. The dry signal is never delayed, so there is no latency to report.
+* Works on **mono or stereo** tracks: mono in / mono out, stereo in / stereo out, and mono in / stereo out (the two copies snap in
+  opposite halves, which spreads a mono source wide). On a mono track only the left copy is heard. Stereo in / mono out is not offered.
+* The dry signal is never delayed, so there is no latency to report.
 * Moving SPEED glides over about 100 ms; DEPTH over 20 ms. Bypass crossfades.
 
 To change the PITCH range or its default, edit `kMaxPitch` / `kDefaultPitch` in `Source/Dsp.h`.
