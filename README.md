@@ -14,8 +14,12 @@ moves in straight ramps with sharp corners rather than a smooth sine curve.
   plays 30 % slower in the slow half (about -6.2 semitones) and 30 % faster in the fast half (about +4.5 semitones).
   0 % turns the pitch change off, leaving a plain short delay. Moving it while playing glides over about 100 ms.
 * **DEPTH** (0 - 100 %): how much of the copy is added to the untouched signal. 0 % is the dry signal exactly.
+* **LFO** (sine): **RATE** (0.05 - 10 Hz) and **AMOUNT** (0 - 100 %) knobs, and a three-way selector, **MODULATES: SPEED / PITCH / DEPTH**, which
+  chooses the one knob the LFO moves. The LFO swings that knob around wherever you have set it: at 100 % a knob set to its middle is
+  swept across its whole range. AMOUNT 0 % is LFO off (the default). DEPTH is the clean one to start with; SPEED and PITCH change
+  how far the delay travels as they move, so at high AMOUNT and RATE they add extra bends and wobbles to the snaps (which is the point).
 * **BYPASS**, input / output peak meters, and a display showing the copy's speed (slow / fast) for left and right with a lamp riding along it.
-* Double-click a knob to return it to its default (2 Hz, 4 %, 50 %).
+* Double-click a knob to return it to its default (SPEED 2 Hz, PITCH 4 %, DEPTH 50 %, LFO RATE 0.5 Hz, LFO AMOUNT 0 %).
 
 ## What the copy does
 
@@ -25,7 +29,8 @@ moves in straight ramps with sharp corners rather than a smooth sine curve.
 * Delay never goes below 1.5 ms. How far it travels depends on PITCH and SPEED: at the default 4 % it is about 80 ms at 0.25 Hz;
   at 30 % it is about 600 ms at 0.25 Hz (the copy then sounds like a slapback echo that bends), and about 12 ms at 12 Hz.
 * Works on **mono or stereo** tracks: mono in / mono out, stereo in / stereo out, and mono in / stereo out (the two copies snap in
-  opposite halves, which spreads a mono source wide). On a mono track only the left copy is heard. Stereo in / mono out is not offered.
+  opposite halves, which spreads a mono source wide). On a mono track the output carries **both** the left and right copies mixed
+  (their average, so DEPTH means the same as on a stereo track). Stereo in / mono out is not offered.
 * The dry signal is never delayed, so there is no latency to report.
 * Moving SPEED glides over about 100 ms; DEPTH over 20 ms. Bypass crossfades.
 

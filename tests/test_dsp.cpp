@@ -147,6 +147,65 @@ int main()
         CHECK (std::abs (e.peakIn[0].load() - 0.25f) < 1e-6f && std::abs (e.peakIn[1].load() - 0.5f) < 1e-6f, "input peaks read %.2f / %.2f", e.peakIn[0].load(), e.peakIn[1].load());
     }
 
+    // 7. LFO on DEPTH: knob at 50 %, amount 100 % -> depth swings 0 .. 100 % once per LFO cycle
+    {
+        sc::Engine e; e.prepare (fs); sc::Params p; p.depth = 0.5f; p.lfoTarget = sc::lfoDepth; p.lfoHz = 1.f; p.lfoAmount = 1.f;
+        auto L = makeSine(), R = makeSine(); const auto in = L;
+        run (e, L, R, p);
+        auto wetPeak = [&] (double t0, double t1) { double m = 0; for (int i = (int) (t0 * fs); i < (int) (t1 * fs); ++i) m = std::max (m, (double) std::abs (L[(size_t) i] - in[(size_t) i])); return m; };
+        const double top = wetPeak (1.20, 1.30), bottom = wetPeak (1.70, 1.80);   // LFO peak at 1.25 s, trough at 1.75 s
+        CHECK (top > 0.40 && bottom < 0.03, "LFO on depth: wet peaks %.3f at the top of the sweep, %.3f at the bottom (sine is 0.5)", top, bottom);
+    }
+
+    // 8. LFO amount 0 changes nothing, whatever it is aimed at
+    for (int target = 0; target < 3; ++target)
+    {
+        sc::Engine a, b; a.prepare (fs); b.prepare (fs); sc::Params pa, pb; pa.depth = pb.depth = 1.f;
+        pb.lfoTarget = target; pb.lfoHz = 7.f; pb.lfoAmount = 0.f;
+        auto La = makeSine(), Ra = makeSine(), Lb = La, Rb = Ra;
+        run (a, La, Ra, pa); run (b, Lb, Rb, pb);
+        double err = 0; for (int i = 0; i < N; ++i) err = std::max (err, (double) std::abs (La[(size_t) i] - Lb[(size_t) i]));
+        CHECK (err < 1e-6, "LFO amount 0 aimed at %s leaves the sound untouched (max diff %.2g)", target == 0 ? "SPEED" : (target == 1 ? "PITCH" : "DEPTH"), err);
+    }
+
+    // 9. LFO at full amount and top rate on every target stays finite and bounded
+    for (int target = 0; target < 3; ++target)
+        for (float knob : { 0.f, 0.5f, 1.f })
+        {
+            sc::Engine e; e.prepare (fs); sc::Params p; p.depth = 1.f; p.lfoTarget = target; p.lfoHz = sc::kMaxLfoHz; p.lfoAmount = 1.f;
+            p.speedHz = sc::kMinSpeedHz + knob * (sc::kMaxSpeedHz - sc::kMinSpeedHz); p.pitch = knob * sc::kMaxPitch;
+            auto L = makeSine(), R = makeSine();
+            run (e, L, R, p);
+            bool ok = true; for (int i = 0; i < N; ++i) if (! std::isfinite (L[(size_t) i]) || ! std::isfinite (R[(size_t) i]) || std::abs (L[(size_t) i]) > 2.f) ok = false;
+            CHECK (ok, "LFO %s, 10 Hz, full amount, knob at %.0f %%: finite and within +/-2", target == 0 ? "SPEED" : (target == 1 ? "PITCH" : "DEPTH"), knob * 100.f);
+        }
+
+    // 10. bypass still passes the input untouched with the LFO running on depth
+    {
+        sc::Engine e; e.prepare (fs); sc::Params p; p.depth = 1.f; p.bypass = true; p.lfoTarget = sc::lfoDepth; p.lfoHz = 3.f; p.lfoAmount = 1.f;
+        auto L = makeSine(), R = makeSine(); const auto in = L;
+        run (e, L, R, p);
+        double err = 0; for (int i = 0; i < N; ++i) err = std::max (err, (double) std::abs (L[(size_t) i] - in[(size_t) i]));
+        CHECK (err < 1e-6, "bypass is clean with the LFO on depth (max diff %.2g)", err);
+    }
+
+    // 11. mono track: the one output carries both copies, which is the average of what the stereo outputs would be
+    {
+        sc::Engine st, mo; st.prepare (fs); mo.prepare (fs); sc::Params p; p.depth = 0.8f; p.pitch = 0.2f;
+        auto L = makeSine(), R = makeSine(); const auto in = L;
+        auto Lm = makeSine(), Rm = makeSine(); sc::Params pm = p; pm.monoSum = true;
+        run (st, L, R, p); run (mo, Lm, Rm, pm);
+        double err = 0, diffFromLeftOnly = 0;
+        for (int i = 0; i < N; ++i)
+        {
+            err = std::max (err, (double) std::abs (Lm[(size_t) i] - 0.5f * (L[(size_t) i] + R[(size_t) i])));
+            diffFromLeftOnly = std::max (diffFromLeftOnly, (double) std::abs (Lm[(size_t) i] - L[(size_t) i]));
+        }
+        CHECK (err < 1e-5, "mono output = both copies mixed (max diff %.2g)", err);
+        CHECK (diffFromLeftOnly > 0.05, "mono output is not just the left copy (max difference %.3f)", diffFromLeftOnly);
+        (void) in;
+    }
+
     std::printf (fails ? "\n%d test(s) FAILED\n" : "\nall tests passed\n", fails);
     return fails ? 1 : 0;
 }

@@ -41,6 +41,9 @@ private:
     std::atomic<float>* speed  = nullptr;
     std::atomic<float>* pitch  = nullptr;
     std::atomic<float>* depth  = nullptr;
+    std::atomic<float>* lfoRate   = nullptr;
+    std::atomic<float>* lfoAmount = nullptr;
+    std::atomic<float>* lfoTarget = nullptr;
     std::atomic<float>* bypass = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SnapChorusProcessor)

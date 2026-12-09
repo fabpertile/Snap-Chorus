@@ -6,7 +6,7 @@
 namespace scskin
 {
 // The whole interface is laid out on this fixed canvas and scaled to the window.
-constexpr int kBaseW = 760, kBaseH = 472;
+constexpr int kBaseW = 982, kBaseH = 472;
 }
 
 // Same look as Phase Width 4 and AUTO AIUTO: hammertone panel, bakelite knobs, lamp-lit plates, engraved lettering.
@@ -39,7 +39,8 @@ private:
     struct Caption { juce::String text; juce::Rectangle<float> area; juce::Justification just; float size; bool muted; };
 
     void timerCallback() override;
-    void styleDial (juce::Slider&);
+    void styleDial (juce::Slider&, int boxW = 84);
+    void setLfoTarget (int index);
 
     SnapChorusProcessor& proc;
     std::vector<Caption> captions;
@@ -47,6 +48,13 @@ private:
     juce::Slider speed, pitch, depth;
     std::unique_ptr<SliderAtt> aSpeed, aPitch, aDepth;
     scui::SnapScope scope;
+
+    // LFO: rate and amount knobs, a scope, and a three-way selector (one plate lit) for the knob it moves
+    juce::Slider lfoRate, lfoAmount;
+    std::unique_ptr<SliderAtt> aLfoRate, aLfoAmount;
+    scui::LfoScope lfoScope;
+    juce::TextButton lfoTargetBtn[3] { juce::TextButton ("SPEED"), juce::TextButton ("PITCH"), juce::TextButton ("DEPTH") };
+    std::unique_ptr<juce::ParameterAttachment> aLfoTarget;
 
     juce::Label inDb, outDb;
     juce::ToggleButton bypass { "BYPASS" };

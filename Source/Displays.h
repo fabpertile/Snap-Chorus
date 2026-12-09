@@ -94,6 +94,52 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
+// One cycle of the LFO sine with a lamp riding along it. The swing is drawn smaller as AMOUNT is turned down.
+class LfoScope : public juce::Component
+{
+public:
+    void setState (float phase01, float amount01)
+    {
+        if (std::abs (phase01 - phase) > 1e-3f || std::abs (amount01 - amount) > 1e-3f) { phase = phase01; amount = amount01; repaint(); }
+    }
+    void paint (Graphics& g) override
+    {
+        const auto win = getLocalBounds().toFloat().reduced (1.5f);
+        vintage::drawWindow (g, win);
+        g.saveState();
+        g.reduceClipRegion (win.reduced (1.f).toNearestInt());
+        g.setGradientFill (juce::ColourGradient (Colour (0xff1a1508), win.getCentreX(), win.getCentreY(), Colour (0xff060502), win.getX(), win.getY(), true));
+        g.fillRect (win);
+
+        const float left = win.getX() + 8.f, right = win.getRight() - 8.f, w = right - left;
+        const float cy = win.getCentreY(), swing = (win.getHeight() * 0.5f - 7.f) * (0.18f + 0.82f * juce::jlimit (0.f, 1.f, amount));
+        g.setColour (cream().withAlpha (0.14f));
+        g.drawLine (left, cy, right, cy, 1.f);
+
+        juce::Path wave;
+        for (int i = 0; i <= 64; ++i)
+        {
+            const float t = (float) i / 64.f;
+            const float x = left + w * t, y = cy - swing * std::sin (6.2831853f * t);
+            if (i == 0) wave.startNewSubPath (x, y); else wave.lineTo (x, y);
+        }
+        g.setColour (amberLed().withAlpha (amount > 0.001f ? 0.18f : 0.08f));
+        g.strokePath (wave, juce::PathStrokeType (5.f));
+        g.setColour (amberLed().withAlpha (amount > 0.001f ? 0.95f : 0.45f));
+        g.strokePath (wave, juce::PathStrokeType (1.8f));
+
+        const float lx = left + w * phase, ly = cy - swing * std::sin (6.2831853f * phase);
+        g.setColour (amberLed().withAlpha (0.28f));
+        g.fillEllipse (lx - 7.f, ly - 7.f, 14.f, 14.f);
+        g.setColour (Colour (0xffffe9b0));
+        g.fillEllipse (lx - 3.f, ly - 3.f, 6.f, 6.f);
+        g.restoreState();
+    }
+private:
+    float phase = 0.f, amount = 0.f;
+};
+
+// ---------------------------------------------------------------------------------------------
 // Vertical peak meter as an LED ladder, -60 .. 0 dB
 class LevelMeter : public juce::Component
 {

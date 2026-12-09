@@ -10,7 +10,8 @@ namespace
 // layout, in base coordinates
 constexpr int kBayTop = 100, kBayH = 330, kBayLeft = 24, kPad = 14;
 constexpr int kMainBayW = 472;
-constexpr int kRightBayX = kBayLeft + kMainBayW + 12;                       // 508
+constexpr int kLfoBayX = kBayLeft + kMainBayW + 12, kLfoBayW = 210;         // 508
+constexpr int kRightBayX = kLfoBayX + kLfoBayW + 12;                        // 730
 constexpr int kRightBayW = scskin::kBaseW - 24 - kRightBayX;                // 228
 
 juce::Colour lampFor (const String& text)
@@ -91,11 +92,16 @@ void SnapChorusLookAndFeel::drawCornerResizer (juce::Graphics& g, int w, int h, 
 
 // ================================================================================================ content
 
-void SnapChorusContent::styleDial (juce::Slider& s)
+void SnapChorusContent::styleDial (juce::Slider& s, int boxW)
 {
     s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-    s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 84, 22);
+    s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, boxW, 22);
     addAndMakeVisible (s);
+}
+
+void SnapChorusContent::setLfoTarget (int index)
+{
+    if (aLfoTarget != nullptr) aLfoTarget->setValueAsCompleteGesture ((float) index);
 }
 
 SnapChorusContent::SnapChorusContent (SnapChorusProcessor& p) : proc (p)
@@ -111,6 +117,27 @@ SnapChorusContent::SnapChorusContent (SnapChorusProcessor& p) : proc (p)
     depth.setDoubleClickReturnValue (true, 0.5);
 
     addAndMakeVisible (scope);
+
+    styleDial (lfoRate, 88);
+    styleDial (lfoAmount, 88);
+    aLfoRate = std::make_unique<SliderAtt> (proc.apvts, "lfoRate", lfoRate);
+    aLfoAmount = std::make_unique<SliderAtt> (proc.apvts, "lfoAmount", lfoAmount);
+    lfoRate.setDoubleClickReturnValue (true, 0.5);
+    lfoAmount.setDoubleClickReturnValue (true, 0.0);
+    addAndMakeVisible (lfoScope);
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& b = lfoTargetBtn[i];
+        b.setClickingTogglesState (false);
+        b.onClick = [this, i] { setLfoTarget (i); };
+        addAndMakeVisible (b);
+    }
+    aLfoTarget = std::make_unique<juce::ParameterAttachment> (*proc.apvts.getParameter ("lfoTarget"), [this] (float v)
+    {
+        const int idx = juce::roundToInt (v);
+        for (int i = 0; i < 3; ++i) lfoTargetBtn[i].setToggleState (i == idx, juce::dontSendNotification);
+    });
+    aLfoTarget->sendInitialUpdate();
 
     for (int c = 0; c < 2; ++c) { addAndMakeVisible (inMeter[c]); addAndMakeVisible (outMeter[c]); }
     for (auto* l : { &inDb, &outDb })
@@ -165,6 +192,7 @@ void SnapChorusContent::paint (juce::Graphics& g)
                            mutedCream().withAlpha (0.6f), scui::boldFont (8.5f).withExtraKerningFactor (0.05f));
 
     vintage::drawRecessedBay (g, juce::Rectangle<float> ((float) kBayLeft, (float) kBayTop, (float) kMainBayW, (float) kBayH));
+    vintage::drawRecessedBay (g, juce::Rectangle<float> ((float) kLfoBayX, (float) kBayTop, (float) kLfoBayW, (float) kBayH));
     vintage::drawRecessedBay (g, juce::Rectangle<float> ((float) kRightBayX, (float) kBayTop, (float) kRightBayW, (float) kBayH));
 
     for (const auto& c : captions)
@@ -200,6 +228,22 @@ void SnapChorusContent::resized()
     pitch.setBounds (cxPitch - knobW / 2, y, knobW, knobH);
     depth.setBounds (cxDepth - knobW / 2, y, knobW, knobH);
 
+    // LFO bay: scope, RATE and AMOUNT knobs, and the three plates that choose what it moves
+    {
+        const int lx = kLfoBayX + kPad, lw = kLfoBayW - 2 * kPad;
+        cap ("LFO", lx, kBayTop + 12, lw, 16, J::left, 11.f);
+        cap ("SINE", lx, kBayTop + 13, lw, 14, J::right, 9.f, true);
+        lfoScope.setBounds (lx, kBayTop + 30, lw, 60);
+        const int cx1 = lx + lw / 4, cx2 = lx + lw * 3 / 4;
+        cap ("RATE", cx1 - 40, kBayTop + 98, 80, 14, J::centred, 10.5f);
+        cap ("AMOUNT", cx2 - 40, kBayTop + 98, 80, 14, J::centred, 10.5f);
+        lfoRate.setBounds (cx1 - 48, kBayTop + 112, 96, 128);
+        lfoAmount.setBounds (cx2 - 48, kBayTop + 112, 96, 128);
+        cap ("MODULATES", lx, kBayTop + 246, lw, 14, J::centred, 9.5f, true);
+        for (int i = 0; i < 3; ++i)
+            lfoTargetBtn[i].setBounds (lx + i * 62, kBayTop + 264, 58, 40);
+    }
+
     // right-hand panel
     const int rx = kRightBayX, rw = kRightBayW;
     const int inCx = rx + rw / 4, outCx = rx + rw * 3 / 4;
@@ -232,6 +276,7 @@ void SnapChorusContent::timerCallback()
 
     scope.setPitch (pitch.getValue() / (double) sc::kMaxPitch);
     scope.setPhase (proc.engine.phaseShown.load());
+    lfoScope.setState (proc.engine.lfoShown.load(), (float) lfoAmount.getValue());
 
     const float dt = 1.f / 30.f;
     auto& e = proc.engine;
