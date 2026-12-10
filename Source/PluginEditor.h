@@ -40,7 +40,6 @@ private:
 
     void timerCallback() override;
     void styleDial (juce::Slider&, int boxW = 84);
-    void setLfoTarget (int index);
 
     SnapChorusProcessor& proc;
     std::vector<Caption> captions;
@@ -49,12 +48,12 @@ private:
     std::unique_ptr<SliderAtt> aSpeed, aPitch, aDepth;
     scui::SnapScope scope;
 
-    // LFO: rate and amount knobs, a scope, and a three-way selector (one plate lit) for the knob it moves
+    // LFO: rate and amount knobs, a scope, and three plates that each switch the LFO on or off for one knob
     juce::Slider lfoRate, lfoAmount;
     std::unique_ptr<SliderAtt> aLfoRate, aLfoAmount;
     scui::LfoScope lfoScope;
     juce::TextButton lfoTargetBtn[3] { juce::TextButton ("SPEED"), juce::TextButton ("PITCH"), juce::TextButton ("DEPTH") };
-    std::unique_ptr<juce::ParameterAttachment> aLfoTarget;
+    std::unique_ptr<ButtonAtt> aLfoOn[3];
 
     juce::Label inDb, outDb;
     juce::ToggleButton bypass { "BYPASS" };

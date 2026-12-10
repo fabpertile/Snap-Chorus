@@ -43,8 +43,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout SnapChorusProcessor::createL
                                       Attr().withLabel ("%")
                                             .withStringFromValueFunction ([] (float v, int) { return String (juce::roundToInt (v * 100.f)) + " %"; })
                                             .withValueFromStringFunction ([] (const String& t) { return t.getFloatValue() / 100.f; })));
-    layout.add (std::make_unique<juce::AudioParameterChoice> (PID { "lfoTarget", 1 }, "LFO Target",
-                                                              juce::StringArray { "Speed", "Pitch", "Depth" }, (int) sc::lfoDepth));
+    // one on/off switch per knob: press to switch the LFO on for it, press again to switch it off
+    layout.add (std::make_unique<BP> (PID { "lfoOnSpeed", 1 }, "LFO on Speed", false));
+    layout.add (std::make_unique<BP> (PID { "lfoOnPitch", 1 }, "LFO on Pitch", false));
+    layout.add (std::make_unique<BP> (PID { "lfoOnDepth", 1 }, "LFO on Depth", true));
 
     layout.add (std::make_unique<BP> (PID { "bypass", 1 }, "Bypass", false));
     return layout;
@@ -60,7 +62,9 @@ SnapChorusProcessor::SnapChorusProcessor()
     depth  = apvts.getRawParameterValue ("depth");
     lfoRate   = apvts.getRawParameterValue ("lfoRate");
     lfoAmount = apvts.getRawParameterValue ("lfoAmount");
-    lfoTarget = apvts.getRawParameterValue ("lfoTarget");
+    lfoOnSpeed = apvts.getRawParameterValue ("lfoOnSpeed");
+    lfoOnPitch = apvts.getRawParameterValue ("lfoOnPitch");
+    lfoOnDepth = apvts.getRawParameterValue ("lfoOnDepth");
     bypass = apvts.getRawParameterValue ("bypass");
 }
 
@@ -94,7 +98,8 @@ void SnapChorusProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     p.bypass  = bypass->load() > 0.5f;
     p.lfoHz     = lfoRate->load();
     p.lfoAmount = lfoAmount->load();
-    p.lfoTarget = juce::jlimit (0, 2, juce::roundToInt (lfoTarget->load()));
+    p.lfoTargets = (lfoOnSpeed->load() > 0.5f ? sc::lfoSpeed : 0) | (lfoOnPitch->load() > 0.5f ? sc::lfoPitch : 0)
+                 | (lfoOnDepth->load() > 0.5f ? sc::lfoDepth : 0);
 
     if (numOut >= 2 && buffer.getNumChannels() >= 2)
     {

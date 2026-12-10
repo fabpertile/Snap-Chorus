@@ -99,10 +99,6 @@ void SnapChorusContent::styleDial (juce::Slider& s, int boxW)
     addAndMakeVisible (s);
 }
 
-void SnapChorusContent::setLfoTarget (int index)
-{
-    if (aLfoTarget != nullptr) aLfoTarget->setValueAsCompleteGesture ((float) index);
-}
 
 SnapChorusContent::SnapChorusContent (SnapChorusProcessor& p) : proc (p)
 {
@@ -125,19 +121,13 @@ SnapChorusContent::SnapChorusContent (SnapChorusProcessor& p) : proc (p)
     lfoRate.setDoubleClickReturnValue (true, 0.5);
     lfoAmount.setDoubleClickReturnValue (true, 0.0);
     addAndMakeVisible (lfoScope);
+    static const char* const lfoIds[3] = { "lfoOnSpeed", "lfoOnPitch", "lfoOnDepth" };
     for (int i = 0; i < 3; ++i)
     {
-        auto& b = lfoTargetBtn[i];
-        b.setClickingTogglesState (false);
-        b.onClick = [this, i] { setLfoTarget (i); };
-        addAndMakeVisible (b);
+        lfoTargetBtn[i].setClickingTogglesState (true);      // each plate is its own on/off switch
+        addAndMakeVisible (lfoTargetBtn[i]);
+        aLfoOn[i] = std::make_unique<ButtonAtt> (proc.apvts, lfoIds[i], lfoTargetBtn[i]);
     }
-    aLfoTarget = std::make_unique<juce::ParameterAttachment> (*proc.apvts.getParameter ("lfoTarget"), [this] (float v)
-    {
-        const int idx = juce::roundToInt (v);
-        for (int i = 0; i < 3; ++i) lfoTargetBtn[i].setToggleState (i == idx, juce::dontSendNotification);
-    });
-    aLfoTarget->sendInitialUpdate();
 
     for (int c = 0; c < 2; ++c) { addAndMakeVisible (inMeter[c]); addAndMakeVisible (outMeter[c]); }
     for (auto* l : { &inDb, &outDb })
@@ -239,7 +229,7 @@ void SnapChorusContent::resized()
         cap ("AMOUNT", cx2 - 40, kBayTop + 98, 80, 14, J::centred, 10.5f);
         lfoRate.setBounds (cx1 - 48, kBayTop + 112, 96, 128);
         lfoAmount.setBounds (cx2 - 48, kBayTop + 112, 96, 128);
-        cap ("MODULATES", lx, kBayTop + 246, lw, 14, J::centred, 9.5f, true);
+        cap ("LFO ON FOR", lx, kBayTop + 246, lw, 14, J::centred, 9.5f, true);
         for (int i = 0; i < 3; ++i)
             lfoTargetBtn[i].setBounds (lx + i * 62, kBayTop + 264, 58, 40);
     }

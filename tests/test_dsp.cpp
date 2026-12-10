@@ -149,7 +149,7 @@ int main()
 
     // 7. LFO on DEPTH: knob at 50 %, amount 100 % -> depth swings 0 .. 100 % once per LFO cycle
     {
-        sc::Engine e; e.prepare (fs); sc::Params p; p.depth = 0.5f; p.lfoTarget = sc::lfoDepth; p.lfoHz = 1.f; p.lfoAmount = 1.f;
+        sc::Engine e; e.prepare (fs); sc::Params p; p.depth = 0.5f; p.lfoTargets = sc::lfoDepth; p.lfoHz = 1.f; p.lfoAmount = 1.f;
         auto L = makeSine(), R = makeSine(); const auto in = L;
         run (e, L, R, p);
         auto wetPeak = [&] (double t0, double t1) { double m = 0; for (int i = (int) (t0 * fs); i < (int) (t1 * fs); ++i) m = std::max (m, (double) std::abs (L[(size_t) i] - in[(size_t) i])); return m; };
@@ -161,7 +161,7 @@ int main()
     for (int target = 0; target < 3; ++target)
     {
         sc::Engine a, b; a.prepare (fs); b.prepare (fs); sc::Params pa, pb; pa.depth = pb.depth = 1.f;
-        pb.lfoTarget = target; pb.lfoHz = 7.f; pb.lfoAmount = 0.f;
+        pb.lfoTargets = 1 << target; pb.lfoHz = 7.f; pb.lfoAmount = 0.f;
         auto La = makeSine(), Ra = makeSine(), Lb = La, Rb = Ra;
         run (a, La, Ra, pa); run (b, Lb, Rb, pb);
         double err = 0; for (int i = 0; i < N; ++i) err = std::max (err, (double) std::abs (La[(size_t) i] - Lb[(size_t) i]));
@@ -172,7 +172,7 @@ int main()
     for (int target = 0; target < 3; ++target)
         for (float knob : { 0.f, 0.5f, 1.f })
         {
-            sc::Engine e; e.prepare (fs); sc::Params p; p.depth = 1.f; p.lfoTarget = target; p.lfoHz = sc::kMaxLfoHz; p.lfoAmount = 1.f;
+            sc::Engine e; e.prepare (fs); sc::Params p; p.depth = 1.f; p.lfoTargets = 1 << target; p.lfoHz = sc::kMaxLfoHz; p.lfoAmount = 1.f;
             p.speedHz = sc::kMinSpeedHz + knob * (sc::kMaxSpeedHz - sc::kMinSpeedHz); p.pitch = knob * sc::kMaxPitch;
             auto L = makeSine(), R = makeSine();
             run (e, L, R, p);
@@ -180,9 +180,33 @@ int main()
             CHECK (ok, "LFO %s, 10 Hz, full amount, knob at %.0f %%: finite and within +/-2", target == 0 ? "SPEED" : (target == 1 ? "PITCH" : "DEPTH"), knob * 100.f);
         }
 
+    // 9b. several switched on at once, and none switched on
+    {
+        sc::Engine e; e.prepare (fs); sc::Params p; p.depth = 1.f; p.lfoTargets = sc::lfoSpeed | sc::lfoPitch | sc::lfoDepth; p.lfoHz = 6.f; p.lfoAmount = 1.f;
+        auto L = makeSine(), R = makeSine();
+        run (e, L, R, p);
+        bool ok = true; for (int i = 0; i < N; ++i) if (! std::isfinite (L[(size_t) i]) || std::abs (L[(size_t) i]) > 2.f) ok = false;
+        CHECK (ok, "LFO on SPEED + PITCH + DEPTH together: finite and within +/-2");
+
+        sc::Engine a, b; a.prepare (fs); b.prepare (fs); sc::Params pa, pb; pa.depth = pb.depth = 1.f;
+        pb.lfoTargets = 0; pb.lfoHz = 5.f; pb.lfoAmount = 1.f;     // full amount but switched off for every knob
+        auto La = makeSine(), Ra = makeSine(), Lb = La, Rb = Ra;
+        run (a, La, Ra, pa); run (b, Lb, Rb, pb);
+        double err = 0; for (int i = 0; i < N; ++i) err = std::max (err, (double) std::abs (La[(size_t) i] - Lb[(size_t) i]));
+        CHECK (err < 1e-6, "LFO at full amount but switched off for all three: sound untouched (max diff %.2g)", err);
+
+        // depth only vs depth + pitch must differ: the pitch switch really adds a second modulation
+        sc::Engine c, d; c.prepare (fs); d.prepare (fs); sc::Params pc, pd; pc.depth = pd.depth = 1.f; pc.lfoHz = pd.lfoHz = 3.f; pc.lfoAmount = pd.lfoAmount = 1.f;
+        pc.lfoTargets = sc::lfoDepth; pd.lfoTargets = sc::lfoDepth | sc::lfoPitch;
+        auto Lc = makeSine(), Rc = makeSine(), Ld = Lc, Rd = Rc;
+        run (c, Lc, Rc, pc); run (d, Ld, Rd, pd);
+        double diff = 0; for (int i = 0; i < N; ++i) diff = std::max (diff, (double) std::abs (Lc[(size_t) i] - Ld[(size_t) i]));
+        CHECK (diff > 0.05, "adding PITCH to a DEPTH-only LFO changes the sound (max difference %.3f)", diff);
+    }
+
     // 10. bypass still passes the input untouched with the LFO running on depth
     {
-        sc::Engine e; e.prepare (fs); sc::Params p; p.depth = 1.f; p.bypass = true; p.lfoTarget = sc::lfoDepth; p.lfoHz = 3.f; p.lfoAmount = 1.f;
+        sc::Engine e; e.prepare (fs); sc::Params p; p.depth = 1.f; p.bypass = true; p.lfoTargets = sc::lfoDepth; p.lfoHz = 3.f; p.lfoAmount = 1.f;
         auto L = makeSine(), R = makeSine(); const auto in = L;
         run (e, L, R, p);
         double err = 0; for (int i = 0; i < N; ++i) err = std::max (err, (double) std::abs (L[(size_t) i] - in[(size_t) i]));

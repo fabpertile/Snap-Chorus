@@ -8,7 +8,7 @@
 //   SPEED  - how often the copy snaps between slow and fast (cycles per second)
 //   PITCH  - how far the copy's speed snaps either side of normal (0 .. 30 %)
 //   DEPTH  - how much of the copy is added to the untouched signal
-//   LFO    - a sine that moves one of the three knobs above (RATE sets how fast, AMOUNT how far)
+//   LFO    - a sine that moves any of the three knobs above, each switched on or off (RATE sets how fast, AMOUNT how far)
 //
 // The left and right copies run half a cycle apart: when the left copy is slow the right one is fast.
 // On a mono track both copies are mixed into the one output.
@@ -30,7 +30,8 @@ constexpr float kMinLfoHz       = 0.05f;
 constexpr float kMaxLfoHz       = 10.0f;
 constexpr float kLfoSkew        = 0.4f;
 
-enum LfoTarget { lfoSpeed = 0, lfoPitch = 1, lfoDepth = 2 };
+// each bit is one knob the LFO is switched on for; any mix is allowed, none means the LFO does nothing
+enum LfoTargetBit { lfoSpeed = 1, lfoPitch = 2, lfoDepth = 4 };
 
 struct Params
 {
@@ -41,7 +42,7 @@ struct Params
     bool  monoSum = false;           // mono track: left and right copies are mixed into the one output (left channel)
     float lfoHz     = 0.5f;          // kMinLfoHz .. kMaxLfoHz
     float lfoAmount = 0.0f;          // 0 .. 1; at 1 a knob set to its middle is swept across its whole range
-    int   lfoTarget = lfoDepth;      // which knob the LFO moves
+    int   lfoTargets = lfoDepth;     // bit mask of the knobs the LFO moves (lfoSpeed | lfoPitch | lfoDepth)
 };
 
 class Engine
@@ -98,14 +99,14 @@ public:
             float sEff = speed, pEff = pitch, dEff = depth;
             if (lfoAmt > 0.f)
             {
-                if (p.lfoTarget == lfoSpeed)
+                if (p.lfoTargets & lfoSpeed)
                 {
                     const float norm = std::pow ((speed - kMinSpeedHz) / (kMaxSpeedHz - kMinSpeedHz), kSpeedSkew);
                     sEff = kMinSpeedHz + (kMaxSpeedHz - kMinSpeedHz) * std::pow (clampf (norm + mod, 0.f, 1.f), invSpeedSkew);
                     sEff = std::max (sEff, kMinSpeedHz);
                 }
-                else if (p.lfoTarget == lfoPitch)  pEff = clampf (pitch / kMaxPitch + mod, 0.f, 1.f) * kMaxPitch;
-                else                               dEff = clampf (depth + mod, 0.f, 1.f);
+                if (p.lfoTargets & lfoPitch)  pEff = clampf (pitch / kMaxPitch + mod, 0.f, 1.f) * kMaxPitch;
+                if (p.lfoTargets & lfoDepth)  dEff = clampf (depth + mod, 0.f, 1.f);
             }
             dEff *= bypassGain;
 
